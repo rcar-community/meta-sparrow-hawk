@@ -105,8 +105,20 @@ else
     echo Boot device is MMC.
 fi
 
+# OP-TEE is disabled by default. It is available only if the FIT image is built with ATF_SPD = "opteed"
+setenv optee_conf ''
+if itest.s "${enable_optee}" == "1"; then
+    echo OP-TEE is enabled
+    setenv initramfs_conf "${initramfs_conf}-optee"
+    setenv optee_conf '#optee'
+    # Tell ATF that OP-TEE is loaded ("OPTE")
+    mw.l 0x46422100 0x4f505445
+else
+    mw.l 0x46422100 0
+fi
+
 echo --- Booting ---;
-setenv conf "${initramfs_conf}${j1_conf}${j2_conf}${j4_conf}${fan_conf}${uio_conf}${conf_append}"
+setenv conf "${initramfs_conf}${j1_conf}${j2_conf}${j4_conf}${fan_conf}${uio_conf}${optee_conf}${conf_append}"
 echo bootcmd: bootm ${loadaddr}${conf}
 bootm ${loadaddr}${conf}
 

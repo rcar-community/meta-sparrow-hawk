@@ -11,7 +11,7 @@ inherit deploy
 
 DEPENDS += " \
     u-boot-mkimage-native dtc-native \
-    virtual/kernel arm-trusted-firmware \
+    virtual/kernel arm-trusted-firmware optee-os \
 "
 
 SRC_URI = " \
@@ -27,12 +27,14 @@ ALLOW_EMPTY:${PN} = "1"
 do_configure[noexec] = "1"
 do_compile[depends] += "virtual/kernel:do_deploy"
 do_compile[depends] += "arm-trusted-firmware:do_deploy"
+do_compile[depends] += "optee-os:do_deploy"
 
 do_compile() {
     cd ${DEPLOY_DIR}/images/${MACHINE}
     install -m 644 ${WORKDIR}/boot.cmd ./
     install -m 644 ${WORKDIR}/fit-image.its ./
     sed -i "s/bl31.bin/bl31-${MACHINE}.bin/" ./fit-image.its
+    sed -i "s/tee.bin/tee-${MACHINE}.bin/" ./fit-image.its
     mkimage -f ./fit-image.its ./fitImage
 
 }

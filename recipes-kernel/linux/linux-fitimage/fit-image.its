@@ -40,6 +40,20 @@
 				algo = "crc32";
 			};
 		};
+		tee-1 {
+			description = "OP-TEE";
+			data = /incbin/("./tee.bin");
+			type = "firmware";
+			arch = "arm64";
+			os = "tee";
+			compression = "none";
+			/* Same as the entry point of BL32 in ATF and the address of OP-TEE */
+			load = <0x44400000>;
+			entry = <0x44400000>;
+			hash-1 {
+				algo = "crc32";
+			};
+		};
 		ramdisk-1 {
 			description = "Initramfs for driver loading";
 			data = /incbin/("./uInitramfs.cpio.gz");
@@ -57,6 +71,16 @@
 			type = "script";
 			arch = "arm64";
 			os = "u-boot";
+			compression = "none";
+			hash-1 {
+				algo = "crc32";
+			};
+		};
+		fdt-optee {
+			description = "Flattened Device Tree Overlay for OP-TEE";
+			data = /incbin/("./r8a779g3-sparrow-hawk-optee.dtbo");
+			type = "flat_dt";
+			arch = "arm64";
 			compression = "none";
 			hash-1 {
 				algo = "crc32";
@@ -225,6 +249,29 @@
 			hash-1 {
 				algo = "crc32";
 			};
+		};
+		/* Select with enable_optee=1 in boot.cmd. It needs ATF with SPD=opteed */
+		default-optee {
+			description = "Boot Linux kernel with FDT blob and OP-TEE";
+			kernel = "kernel-1";
+			fdt = "fdt-1";
+			loadables = "atf-1", "tee-1";
+			hash-1 {
+				algo = "crc32";
+			};
+		};
+		initramfs-optee {
+			description = "Boot Linux kernel with FDT blob/Initramfs and OP-TEE";
+			kernel = "kernel-1";
+			fdt = "fdt-1";
+			loadables = "atf-1", "tee-1";
+			ramdisk = "ramdisk-1";
+			hash-1 {
+				algo = "crc32";
+			};
+		};
+		optee {
+			fdt = "fdt-optee";
 		};
 		uio {
 			fdt = "fdt-uio";
