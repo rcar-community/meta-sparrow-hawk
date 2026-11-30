@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Mon, 30 Nov 2026 16:46:47 +0900
+Subject: [PATCH] plat-rcar_gen4: Move TZDRAM to 0x44400000
+
+U-Boot is loaded at 0x44100000 on Sparrow Hawk, so place the TEE RAM,
+TA RAM after it.
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ core/arch/arm/plat-rcar_gen4/platform_config.h | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/core/arch/arm/plat-rcar_gen4/platform_config.h b/core/arch/arm/plat-rcar_gen4/platform_config.h
+index 7f6d6b8..52b1653 100644
+--- a/core/arch/arm/plat-rcar_gen4/platform_config.h
++++ b/core/arch/arm/plat-rcar_gen4/platform_config.h
+@@ -58,7 +58,7 @@
+  * Last part of DRAM is reserved as secure dram, note that the last 2MiB
+  * of DRAM0 is used by SCP dor DDR retraining.
+  */
+-#define TZDRAM_BASE		ADDR_ASSIGN_RGID(0x44000000U,CFG_RCAR_RGID)
++#define TZDRAM_BASE		ADDR_ASSIGN_RGID(0x44400000U,CFG_RCAR_RGID)
+ 
+ /*
+  * Should be
+@@ -66,15 +66,15 @@
+  * but is smaller due to SECTION_SIZE alignment, can be fixed once
+  * OP-TEE OS is mapped using small pages instead.
+  */
+-#define TZDRAM_SIZE		(0x02400000U)
++#define TZDRAM_SIZE		(0x02000000U)
+ 
+ #define TEE_RAM_VA_SIZE		(1024 * 1024 * 3)
+ 
+-#define TEE_RAM_START		ADDR_ASSIGN_RGID(0x44100000,CFG_RCAR_RGID)	/* TEE RAM address	*/
++#define TEE_RAM_START		ADDR_ASSIGN_RGID(0x44400000,CFG_RCAR_RGID)	/* TEE RAM address	*/
+ #define TEE_RAM_PH_SIZE		(0x00300000U)	/* TEE RAM size		*/
+ 
+-#define TA_RAM_START		ADDR_ASSIGN_RGID(0x44400000U,CFG_RCAR_RGID)	/* TA RAM address	*/
+-#define TA_RAM_SIZE		(0x01800000U)	/* TA RAM size		*/
++#define TA_RAM_START		ADDR_ASSIGN_RGID(0x44700000U,CFG_RCAR_RGID)	/* TA RAM address	*/
++#define TA_RAM_SIZE		(0x01600000U)	/* TA RAM size		*/
+ 
+ #define TEE_SHMEM_START		ADDR_ASSIGN_RGID(0x47E00000U,CFG_RCAR_RGID)	/* Share Memory address	*/
+ #define TEE_SHMEM_SIZE		(0x00100000U)	/* Share Memory size	*/
