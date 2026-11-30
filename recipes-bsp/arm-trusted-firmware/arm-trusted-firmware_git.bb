@@ -8,10 +8,10 @@ PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 inherit deploy
 
-PV:rcar-gen4:sparrow-hawk = "v2.16~rc0+upstream+git${SRCPV}"
+PV:rcar-gen4:sparrow-hawk = "v2.16.0+upstream+git${SRCPV}"
 BRANCH:rcar-gen4:sparrow-hawk = "master"
 SRC_URI = "git://github.com/ARM-software/arm-trusted-firmware.git;branch=${BRANCH};protocol=https"
-SRCREV:rcar-gen4:sparrow-hawk = "9347b8bbd8d56da5cfbf7d9f1af3ca4f6d6e3920"
+SRCREV:rcar-gen4:sparrow-hawk = "87cc230066271910096e025cf07376dba6c361d8"
 
 # libfdt is provided by the contrib/dtc submodule since v2.16
 SRC_URI += "git://git.kernel.org/pub/scm/utils/dtc/dtc.git;protocol=https;branch=main;name=dtc;destsuffix=git/contrib/dtc"
