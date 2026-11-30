@@ -26,6 +26,7 @@ SRC_URI:append:sparrow-hawk = " \
     file://0002-HACK-drivers-gpu-drm-drm_file-Ingnore-flag-checking.patch \
     file://0003-arm64-dts-renesas-r8a779g0-Add-qos-node.patch \
     file://0004-arm64-dts-renesas-sparrow-hawk-Add-pcie-ep-dtbo.patch \
+    file://0010-arm64-dts-renesas-sparrow-hawk-Add-OP-TEE-overlay.patch \
     file://0005-media-renesas-vin-Add-VIDIOC_ENUM_FRAMESIZES-for-med.patch \
     file://0006-media-rcar-isp-ispcore-Honour-requested-bytesperline.patch \
     file://0007-media-rcar-isp-ispcore-Update-image-data-flush-setti.patch \
@@ -68,6 +69,7 @@ KERNEL_DEVICETREE:append:sparrow-hawk = " \
     renesas/r8a779g3-sparrow-hawk-fan-pwm.dtbo \
     renesas/r8a779g3-sparrow-hawk-fan-argon40.dtbo \
     renesas/r8a779g3-sparrow-hawk-pcie-ep.dtbo \
+    renesas/r8a779g3-sparrow-hawk-optee.dtbo \
     renesas/r8a779g3-sparrow-hawk-rpi-display-2-5in.dtbo \
     renesas/r8a779g3-sparrow-hawk-rpi-display-2-7in.dtbo \
     renesas/r8a779g3-sparrow-hawk-ws-display-13in.dtbo \
