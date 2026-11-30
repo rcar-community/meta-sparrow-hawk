@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Mon, 30 Nov 2026 16:45:21 +0900
+Subject: [PATCH] plat/renesas/rcar_gen4: Use fixed BL32 entry point for
+ SPD=opteed
+
+Allow booting OP-TEE without a BL2 that provides BL32 information.
+When SPD=opteed and no BL32 entry point is passed, use a
+fixed address if the previous stage sets a flag in the shared RAM, and
+register the OP-TEE PM hooks only in that case. This allows to disable
+OP-TEE at runtime by the previous stage.
+
+The behavior is not changed for SPD=none.
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ plat/renesas/rcar_gen4/bl31_plat_setup.c  | 20 +++++++++++++++++++-
+ plat/renesas/rcar_gen4/include/rcar_def.h |  6 ++++++
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/plat/renesas/rcar_gen4/bl31_plat_setup.c b/plat/renesas/rcar_gen4/bl31_plat_setup.c
+index 745eca73d..124fe49bd 100644
+--- a/plat/renesas/rcar_gen4/bl31_plat_setup.c
++++ b/plat/renesas/rcar_gen4/bl31_plat_setup.c
+@@ -57,6 +57,21 @@ struct entry_point_info *bl31_plat_get_next_image_ep_info(uint32_t type)
+ 					      &from_bl2->bl33_ep_info :
+ 					      &from_bl2->bl32_ep_info;
+ 
++#ifdef SPD_opteed
++	/*
++	 * Use the fixed entry point of BL32, which must be loaded by the previous
++	 * stage. BL32 is regarded as absent unless the flag is set.
++	 */
++	if (type != NON_SECURE && next_image_info->pc == 0U &&
++	    mmio_read_32(RCAR_BL32_FLAG_ADDR) == RCAR_BL32_FLAG_MAGIC) {
++		SET_PARAM_HEAD(next_image_info, PARAM_EP, VERSION_2,
++			       EP_SECURE | EP_ST_ENABLE);
++		next_image_info->pc = RCAR_BL32_BASE;
++		next_image_info->spsr = SPSR_64(MODE_EL1, MODE_SP_ELX,
++						DISABLE_ALL_EXCEPTIONS);
++	}
++#endif
++
+ 	return next_image_info->pc ? next_image_info : NULL;
+ }
+ 
+@@ -138,7 +153,10 @@ const spd_pm_ops_t rcar_pm = {
+ void bl31_plat_runtime_setup(void)
+ {
+ #ifdef SPD_opteed
+-	memcpy(&rcar_pm, &opteed_pm, sizeof(rcar_pm));
++	/* The hooks of OP-TEE are valid only if BL32 is started */
++	if (bl31_plat_get_next_image_ep_info(SECURE) != NULL) {
++		memcpy(&rcar_pm, &opteed_pm, sizeof(rcar_pm));
++	}
+ 	rcar_pm.svc_migrate_info = rcar_pwrc_cpu_migrate_info;
+ #endif
+ 	psci_register_spd_pm_hook(&rcar_pm);
+diff --git a/plat/renesas/rcar_gen4/include/rcar_def.h b/plat/renesas/rcar_gen4/include/rcar_def.h
+index e9c5402f8..0a429baaa 100644
+--- a/plat/renesas/rcar_gen4/include/rcar_def.h
++++ b/plat/renesas/rcar_gen4/include/rcar_def.h
+@@ -12,6 +12,12 @@
+ 
+ #define RCAR_DOMAIN			UL(0x0)
+ 
++/* Entry point of BL32 (OP-TEE) used when SPD=opteed */
++#define RCAR_BL32_BASE			UL(0x44400000)
++/* Flag in the shared RAM, which the previous stage sets to enable BL32 */
++#define RCAR_BL32_FLAG_ADDR		UL(0x46422100)
++#define RCAR_BL32_FLAG_MAGIC		U(0x4f505445)	/* "OPTE" */
++
+ #define RCAR_TRUSTED_SRAM_BASE		UL(0x46400000)
+ #define RCAR_TRUSTED_SRAM_SIZE		UL(0x00022000)
+ #define RCAR_SHARED_MEM_BASE		(RCAR_TRUSTED_SRAM_BASE + \

@@ -18,11 +18,20 @@ SRC_URI += "git://git.kernel.org/pub/scm/utils/dtc/dtc.git;protocol=https;branch
 SRCREV_dtc = "8f48565e5cfedc74d3f7512f1e0188e9d85dc1de"
 SRCREV_FORMAT = "default_dtc"
 
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI += " \
+    file://0001-fix-rcar_gen4-fix-build-with-SPD-opteed.patch \
+    file://0002-plat-renesas-rcar_gen4-Use-fixed-BL32-entry-point-fo.patch \
+"
+
 S = "${WORKDIR}/git"
 
 CLEAN_OPT:rcar-gen4 = "clean_srecord"
 BUILD_OPT:rcar-gen4 = "bl31 rcar_srecord"
 PLATFORM:rcar-gen4 = "rcar_gen4"
+
+# Secure Payload Dispatcher: "none" or "opteed"
+ATF_SPD ?= "none"
 
 ATFW_OPT ?= ""
 ATFW_CONF ?= ""
@@ -43,8 +52,8 @@ do_install[noexec] = "1"
 
 do_ipl_compile () {
     oe_runmake distclean
-    oe_runmake ${CLEAN_OPT} PLAT=${PLATFORM} SPD=none MBEDTLS_COMMON_MK=1 ${ATFW_OPT}
-    oe_runmake ${BUILD_OPT} PLAT=${PLATFORM} SPD=none MBEDTLS_COMMON_MK=1 ${ATFW_OPT}
+    oe_runmake ${CLEAN_OPT} PLAT=${PLATFORM} SPD=${ATF_SPD} MBEDTLS_COMMON_MK=1 ${ATFW_OPT}
+    oe_runmake ${BUILD_OPT} PLAT=${PLATFORM} SPD=${ATF_SPD} MBEDTLS_COMMON_MK=1 ${ATFW_OPT}
 
     # Create ${S}/release folder to store output for compile tasks
     install -d ${S}/release
