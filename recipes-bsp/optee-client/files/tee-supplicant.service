@@ -1,0 +1,13 @@
+[Unit]
+Description=OP-TEE supplicant
+After=local-fs.target
+ConditionPathExists=/dev/teepriv0
+
+[Service]
+Type=simple
+ExecStartPre=/bin/mkdir -p /var/lib/tee
+ExecStart=/usr/sbin/tee-supplicant
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
