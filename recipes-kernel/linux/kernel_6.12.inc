@@ -1,6 +1,6 @@
 
-LINUX_VERSION = "6.12.119"
+LINUX_VERSION = "6.18.66"
 REPO = "git://github.com/rcar-community/linux.git"
-BRANCH = "renesas-lts/v6.12.119-2026-11-24-sparrow-hawk"
-SRCREV = "6985070fb72c7ff898bacffff75c40801efeaf99"
+BRANCH = "renesas-lts/v6.18.66-2026-12-01-sparrow-hawk"
+SRCREV = "8078d190c5f67ee96aa446e3aad1020c7a35d12b"
 
