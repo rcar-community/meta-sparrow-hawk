@@ -19,18 +19,10 @@ KERNEL_MODULE_PACKAGE_SUFFIX = ""
 
 RENESAS_CMEM_URL ?= "git://github.com/renesas-rcar/cmem.git;protocol=https"
 SRC_URI = "${RENESAS_CMEM_URL};nobranch=1"
-SRCREV:rcar-v3x = "abe21c26b5ad06909017966c7208c454e7f02b92"
-SRCREV:rcar-gen4 = "${@oe.utils.conditional("RGID_ON", "1", "27cffd2a3b3fb866e5bab877ce817804de047330", "e67f473cddb089f71abead8bf18f618d42f515da", d )}"
+
+SRCREV:sparrow-hawk = "cbff149453ab1bb3597560cbfa3cec005bae0735"
 
 S = "${WORKDIR}/git"
-
-SRC_URI:append:sparrow-hawk = " \
-    file://fix_build_error_612.patch \
-    file://0001-WIP-Fix-DMA-mask-not-set.patch \
-    file://0002-Fix-allocation-of-cmem-_other-regions.patch \
-    file://0001-Fix-bit_ranges-is-not-correct-value.patch \
-    file://0001-WIP-Use-physical-address-directly.patch \
-"
 
 FILES:${PN}:append = " \
     ${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/cmem.ko \
