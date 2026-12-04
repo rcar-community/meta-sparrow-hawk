@@ -72,6 +72,16 @@
 				algo = "crc32";
 			};
 		};
+		fdt-extend-cmem {
+			description = "Flattened Device Tree Overlay";
+			data = /incbin/("./r8a779g3-sparrow-hawk-extend-cmem.dtbo");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash-1 {
+				algo = "crc32";
+			};
+		};
 
 		fdt-j1-imx219 {
 			description = "Flattened Device Tree Overlay";
@@ -228,6 +238,10 @@
 		};
 		uio {
 			fdt = "fdt-uio";
+		};
+
+		extend-cmem {
+			fdt = "fdt-extend-cmem";
 		};
 
 		j1-imx219 {

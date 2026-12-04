@@ -88,6 +88,11 @@ fi
 # Enable UIO devicetree overlay if not disabled explicitly
 if itest.s "${disable_uio}" != "1"; then
     setenv uio_conf '#uio'
+
+    # Extend the 40-bit CMEM region (cmem_other5) to 4GB
+    if itest.s "${extend_cmem}" == "1"; then
+        setenv uio_conf "${uio_conf}#extend-cmem"
+    fi
 fi
 
 echo --- Check Boot device ---;
