@@ -34,6 +34,7 @@ RDEPENDS:packagegroup-renesas-bsp-tools = " \
     pciutils \
     usbutils \
     libgpiod \
+    libgpiod-tools \
     lshw \
     util-linux \
 "
