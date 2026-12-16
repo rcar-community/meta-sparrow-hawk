@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Subject: [PATCH] regulator: rpi-panel-v2: Cache the MCU registers
+
+The LCD_RESET and CTP_RESET bits of the POWERON register are exposed as
+GPIOs by gpio-regmap, which sets a bit with a read-modify-write cycle.
+The MCU of the Raspberry Pi Touch Display 2 doesn't return the value of
+the POWERON register on a read, it returns the last value written to the
+bus (the PWM register in practice, e.g. 0x8b). The read-modify-write
+cycle thus writes bits other than the two reset bits back to POWERON,
+e.g. releasing the touch reset writes 0x8b instead of 0x03.
+
+With these extra bits set, the Ilitek touch controller of the 10.1" model
+stops answering on I2C (0x41 and 0x4f are NACKed), so the touch driver
+reads all zero for the product ID and firmware version.
+
+Cache the registers, so the read-modify-write cycle uses the value written
+by the probe function and written by the previous GPIO accesses.
+
+Upstream-Status: Pending
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ drivers/regulator/rpi-panel-v2-regulator.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/regulator/rpi-panel-v2-regulator.c b/drivers/regulator/rpi-panel-v2-regulator.c
+--- a/drivers/regulator/rpi-panel-v2-regulator.c
++++ b/drivers/regulator/rpi-panel-v2-regulator.c
+@@ -32,6 +32,7 @@ static const struct regmap_config rpi_panel_regmap_config = {
+ 	.reg_bits = 8,
+ 	.val_bits = 8,
+ 	.max_register = REG_PWM,
++	.cache_type = REGCACHE_MAPLE,
+ 	.can_sleep = true,
+ };
+ 

@@ -64,6 +64,7 @@ SRC_URI:append:sparrow-hawk = " \
     file://0015-input-touch-Add-a-driver-for-the-Ilitek-V3-touch-controllers.patch \
     file://0016-arm64-dts-renesas-sparrow-hawk-Add-overlay-for-RPi-Touch-Display-2-10in.patch \
     file://0017-drm-rcar-du-dsi-Implement-DSI-command-TX-using-AXI-memory-access.patch \
+    file://0018-regulator-rpi-panel-v2-Cache-the-MCU-registers.patch \
 "
 S = "${WORKDIR}/git"
 
