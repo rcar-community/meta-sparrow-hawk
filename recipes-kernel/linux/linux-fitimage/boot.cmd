@@ -63,10 +63,16 @@ if i2c probe 0x45; then
             setenv j4_conf '#rpi-display-2-5in';
         fi
     fi
-    # Waveshare panel case
+    # 0x41 is shared by the Waveshare panel and the Raspberry Pi Touch Display 2
+    # 10inch model. Only the latter has the second touch controller at 0x4f.
     if i2c probe 0x41; then
-        echo Waveshare panel is detected;
-        setenv j4_conf '#ws-display-13in';
+        if i2c probe 0x4f; then
+            echo Raspberry Pi Touch Display 2 10inch model is detected;
+            setenv j4_conf '#rpi-display-2-10in';
+        else
+            echo Waveshare panel is detected;
+            setenv j4_conf '#ws-display-13in';
+        fi
     fi
 elif i2c probe 0x48; then
     echo LT8912B is detected;
