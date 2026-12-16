@@ -57,6 +57,7 @@ SRC_URI:append:sparrow-hawk = " \
     file://uio/0016-include-uapi-linux-renesas_uioctl.h-Fix-SPDX-part.patch \
     file://uio/0017-arm64-dts-renesas-sparrow-hawk-Add-overlay-for-UIO-C.patch \
     file://0010-arm64-dts-renesas-sparrow-hawk-Add-overlay-to-extend-.patch \
+    file://0011-arm64-dts-renesas-sparrow-hawk-Add-gpio-line-names-f.patch \
 "
 S = "${WORKDIR}/git"
 
