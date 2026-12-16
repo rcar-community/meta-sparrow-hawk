@@ -62,6 +62,7 @@ SRC_URI:append:sparrow-hawk = " \
     file://0013-drm-panel-ilitek-ili9882t-Set-prepare_prev_first.patch \
     file://0014-drm-panel-ilitek-ili9882t-Add-support-for-Ilitek-IL79600A-based-panels.patch \
     file://0015-input-touch-Add-a-driver-for-the-Ilitek-V3-touch-controllers.patch \
+    file://0016-arm64-dts-renesas-sparrow-hawk-Add-overlay-for-RPi-Touch-Display-2-10in.patch \
 "
 S = "${WORKDIR}/git"
 
@@ -77,6 +78,7 @@ KERNEL_DEVICETREE:append:sparrow-hawk = " \
     renesas/r8a779g3-sparrow-hawk-pcie-ep.dtbo \
     renesas/r8a779g3-sparrow-hawk-rpi-display-2-5in.dtbo \
     renesas/r8a779g3-sparrow-hawk-rpi-display-2-7in.dtbo \
+    renesas/r8a779g3-sparrow-hawk-rpi-display-2-10in.dtbo \
     renesas/r8a779g3-sparrow-hawk-ws-display-13in.dtbo \
     renesas/r8a779g3-sparrow-hawk-olimex-dsi-hdmi.dtbo \
     renesas/r8a779g3-sparrow-hawk-uio.dtbo \

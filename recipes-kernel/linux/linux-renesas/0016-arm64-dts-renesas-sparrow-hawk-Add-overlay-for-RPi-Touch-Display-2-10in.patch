@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Subject: [PATCH] arm64: dts: renesas: sparrow-hawk: Add overlay for RPi Touch Display 2 10.1"
+
+Add a devicetree overlay for the 10.1" Raspberry Pi Touch Display 2
+connected to J4:DSI. Unlike the 5" and 7" models, this one uses an Ilitek
+IL79600A panel controller (4 DSI lanes) and an Ilitek touch controller at
+I2C address 0x41. The MCU power/reset wiring follows the Raspberry Pi
+vc4-kms-dsi-ili79600-10-1inch overlay.
+
+Not verified on hardware yet.
+
+Upstream-Status: Inappropriate [no upstream]
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ arch/arm64/boot/dts/renesas/Makefile               |  3 +
+ .../r8a779g3-sparrow-hawk-rpi-display-2-10in.dtso  | 88 ++++++++++++++++++++++
+ 2 files changed, 91 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/renesas/Makefile b/arch/arm64/boot/dts/renesas/Makefile
+index b586ef15a73e..7671bc6b016d 100644
+--- a/arch/arm64/boot/dts/renesas/Makefile
++++ b/arch/arm64/boot/dts/renesas/Makefile
+@@ -129,6 +129,9 @@ dtb-$(CONFIG_ARCH_R8A779G0) += r8a779g3-sparrow-hawk-rpi-display-2-5in.dtb
+ dtb-$(CONFIG_ARCH_R8A779G0) += r8a779g3-sparrow-hawk-rpi-display-2-7in.dtbo
+ r8a779g3-sparrow-hawk-rpi-display-2-7in-dtbs := r8a779g3-sparrow-hawk.dtb r8a779g3-sparrow-hawk-rpi-display-2-7in.dtbo
+ dtb-$(CONFIG_ARCH_R8A779G0) += r8a779g3-sparrow-hawk-rpi-display-2-7in.dtb
++dtb-$(CONFIG_ARCH_R8A779G0) += r8a779g3-sparrow-hawk-rpi-display-2-10in.dtbo
++r8a779g3-sparrow-hawk-rpi-display-2-10in-dtbs := r8a779g3-sparrow-hawk.dtb r8a779g3-sparrow-hawk-rpi-display-2-10in.dtbo
++dtb-$(CONFIG_ARCH_R8A779G0) += r8a779g3-sparrow-hawk-rpi-display-2-10in.dtb
+ dtb-$(CONFIG_ARCH_R8A779G0) += r8a779g3-sparrow-hawk-ws-display-13in.dtbo
+ r8a779g3-sparrow-hawk-ws-display-13in-dtbs := r8a779g3-sparrow-hawk.dtb r8a779g3-sparrow-hawk-ws-display-13in.dtbo
+ dtb-$(CONFIG_ARCH_R8A779G0) += r8a779g3-sparrow-hawk-ws-display-13in.dtb
+diff --git a/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-rpi-display-2-10in.dtso b/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-rpi-display-2-10in.dtso
+new file mode 100644
+index 000000000000..a13f28099479
+--- /dev/null
++++ b/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-rpi-display-2-10in.dtso
+@@ -0,0 +1,88 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++/*
++ * Device Tree Overlay for the RPi Display 2 10.1" MIPI DSI panel connected
++ * to J4:DSI on R-Car V4H ES3.0 Sparrow Hawk board
++ *
++ * The 10.1" model is based on the Ilitek IL79600A (panel and touch), unlike
++ * the 5" and 7" models. Power/reset wiring of the on-board MCU follows the
++ * Raspberry Pi vc4-kms-dsi-ili79600-10-1inch overlay.
++ */
++
++/dts-v1/;
++/plugin/;
++
++#include <dt-bindings/gpio/gpio.h>
++
++&{/} {
++	display_bl: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&mcu 0 255 0>;
++	};
++
++	/* Display and touch power rail, enabled by MCU GPIO 0 */
++	reg_display: regulator-display {
++		compatible = "regulator-fixed";
++		regulator-name = "rpi-display";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&mcu 0 GPIO_ACTIVE_HIGH>;
++		startup-delay-us = <50000>;
++		enable-active-high;
++	};
++};
++
++&i2c0_mux3 {
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	mcu: gpio@45 {
++		compatible = "raspberrypi,touchscreen-panel-regulator-v2";
++		reg = <0x45>;
++		gpio-controller;
++		#gpio-cells = <2>;
++		#pwm-cells = <3>;
++	};
++
++	touchscreen@41 {
++		compatible = "ilitek,ili79600a";
++		reg = <0x41>;
++		vcc-supply = <&reg_display>;
++		reset-gpios = <&mcu 1 GPIO_ACTIVE_LOW>;
++		touchscreen-size-x = <1200>;
++		touchscreen-size-y = <1920>;
++		panel = <&panel>;
++	};
++};
++
++&dsi0 {
++	#address-cells = <1>;
++	#size-cells = <0>;
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port@1 {
++			reg = <1>;
++
++			dsi0_out: endpoint {
++				remote-endpoint = <&panel_in>;
++				data-lanes = <1 2 3 4>;
++			};
++		};
++	};
++
++	panel: panel@0 {
++		compatible = "raspberrypi,dsi-10inch", "ilitek,il79600a";
++		reg = <0>;
++		backlight = <&display_bl>;
++		pp3300-supply = <&reg_display>;
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&dsi0_out>;
++			};
++		};
++	};
++};

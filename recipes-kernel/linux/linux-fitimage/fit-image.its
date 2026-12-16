@@ -193,6 +193,16 @@
 				algo = "crc32";
 			};
 		};
+		fdt-rpi-display-2-10in {
+			description = "Flattened Device Tree Overlay";
+			data = /incbin/("./r8a779g3-sparrow-hawk-rpi-display-2-10in.dtbo");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash-1 {
+				algo = "crc32";
+			};
+		};
 		fdt-ws-display-13in {
 			description = "Flattened Device Tree Overlay";
 			data = /incbin/("./r8a779g3-sparrow-hawk-ws-display-13in.dtbo");
@@ -279,6 +289,9 @@
 		};
 		rpi-display-2-5in {
 			fdt = "fdt-rpi-display-2-5in";
+		};
+		rpi-display-2-10in {
+			fdt = "fdt-rpi-display-2-10in";
 		};
 		waveshare-panel { // For backward compatibility
 			fdt = "fdt-ws-display-13in";
