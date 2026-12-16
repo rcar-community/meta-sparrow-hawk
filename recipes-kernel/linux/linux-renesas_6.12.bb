@@ -58,6 +58,9 @@ SRC_URI:append:sparrow-hawk = " \
     file://uio/0017-arm64-dts-renesas-sparrow-hawk-Add-overlay-for-UIO-C.patch \
     file://0010-arm64-dts-renesas-sparrow-hawk-Add-overlay-to-extend-.patch \
     file://0011-arm64-dts-renesas-sparrow-hawk-Add-gpio-line-names-f.patch \
+    file://0012-drm-panel-ilitek-ili9882t-Make-enable-GPIO-optional.patch \
+    file://0013-drm-panel-ilitek-ili9882t-Set-prepare_prev_first.patch \
+    file://0014-drm-panel-ilitek-ili9882t-Add-support-for-Ilitek-IL79600A-based-panels.patch \
 "
 S = "${WORKDIR}/git"
 

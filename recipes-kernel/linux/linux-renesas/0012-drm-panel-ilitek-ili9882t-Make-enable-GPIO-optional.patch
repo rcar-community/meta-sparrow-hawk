@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marek Vasut <marek.vasut+renesas@mailbox.org>
+Date: Thu, 10 Sep 2026 20:18:43 +0200
+Subject: drm/panel: ilitek-ili9882t: Make enable GPIO optional
+
+The enable GPIO may not be accessible on the panel, make it optional.
+This is the case on 10" Raspberry Pi Touch Display 2.
+
+Signed-off-by: Marek Vasut <marek.vasut+renesas@mailbox.org>
+Reviewed-by: Neil Armstrong <neil.armstrong@linaro.org>
+Signed-off-by: Neil Armstrong <neil.armstrong@linaro.org>
+Link: https://patch.msgid.link/20260910181918.31551-2-marek.vasut+renesas@mailbox.org
+
+Upstream-Status: Backport [https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=803d7e465616]
+---
+ drivers/gpu/drm/panel/panel-ilitek-ili9882t.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c b/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c
+index 85c7059be214..3bef124e98ef 100644
+--- a/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c
++++ b/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c
+@@ -605,7 +605,7 @@ static int ili9882t_add(struct ili9882t *ili)
+ 	if (IS_ERR(ili->pp1800))
+ 		return PTR_ERR(ili->pp1800);
+ 
+-	ili->enable_gpio = devm_gpiod_get(dev, "enable", GPIOD_OUT_LOW);
++	ili->enable_gpio = devm_gpiod_get_optional(dev, "enable", GPIOD_OUT_LOW);
+ 	if (IS_ERR(ili->enable_gpio)) {
+ 		dev_err(dev, "cannot get enable-gpios %ld\n",
+ 			PTR_ERR(ili->enable_gpio));

@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marek Vasut <marek.vasut+renesas@mailbox.org>
+Date: Thu, 10 Sep 2026 20:18:44 +0200
+Subject: drm/panel: ilitek-ili9882t: Set prepare_prev_first
+
+Sending DSI commands from the prepare() callback requires DSI link to be
+up at that point. For DSI hosts is guaranteed only if the panel driver
+sets the .prepare_prev_first flag. Set it to let these panels work with
+the DSI hosts which don't power on the link in their .mode_set callback.
+
+Reviewed-by: Neil Armstrong <neil.armstrong@linaro.org>
+Signed-off-by: Marek Vasut <marek.vasut+renesas@mailbox.org>
+Signed-off-by: Neil Armstrong <neil.armstrong@linaro.org>
+Link: https://patch.msgid.link/20260910181918.31551-3-marek.vasut+renesas@mailbox.org
+
+Upstream-Status: Backport [https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=20f01db15452]
+Backport-Note: Context adjusted for the v6.18 driver (ili9882t_add() uses drm_panel_add()).
+---
+ drivers/gpu/drm/panel/panel-ilitek-ili9882t.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c b/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c
+index 3bef124e98ef..73aa1f3febfd 100644
+--- a/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c
++++ b/drivers/gpu/drm/panel/panel-ilitek-ili9882t.c
+@@ -626,6 +626,7 @@ static int ili9882t_add(struct ili9882t *ili)
+ 
+ 	ili->base.funcs = &ili9882t_funcs;
+ 	ili->base.dev = &ili->dsi->dev;
++	ili->base.prepare_prev_first = true;
+ 
+ 	drm_panel_add(&ili->base);
+ 
