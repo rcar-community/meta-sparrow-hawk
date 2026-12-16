@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marek Vasut <marek.vasut+renesas@mailbox.org>
+Date: Thu, 10 Sep 2026 20:20:03 +0200
+Subject: drm/rcar-du: dsi: Implement DSI command TX using AXI memory access
+
+Currently, the driver supports register access mode for DSI command
+transfer, which limits both TX and RX to only 16 Bytes long packets.
+Implement support for DSI command TX using AXI memory access mode,
+which extends the packet transfer length up to 128 Bytes long in LP
+and 1024 Bytes long in HS. Support for DSI command RX using the AXI
+access mode is not implemented due to missing test hardware.
+
+The implementation allocates a DMAble 4k page. In case the command
+transfer is longer than 16 Bytes, the payload is copied into the
+page and sent out using the AXI access mode, otherwise the register
+access mode is used.
+
+Signed-off-by: Marek Vasut <marek.vasut+renesas@mailbox.org>
+Reviewed-by: Tomi Valkeinen <tomi.valkeinen+renesas@ideasonboard.com>
+
+Upstream-Status: Backport [https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=82f770ecf813]
+Backport-Note: Moved dma_set_mask_and_coherent() right before dma_alloc_coherent() in probe so the patch applies to both v6.12 and v6.18. Needed by the 24 Bytes long gamma DCS writes of the IL79600A panel init sequence.
+---
+ drivers/gpu/drm/renesas/rcar-du/rcar_mipi_dsi.c | 50 +++++++++++++++++++-----
+ 1 file changed, 42 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/renesas/rcar-du/rcar_mipi_dsi.c b/drivers/gpu/drm/renesas/rcar-du/rcar_mipi_dsi.c
+index 5c73a513f678..7c8ca209f322 100644
+--- a/drivers/gpu/drm/renesas/rcar-du/rcar_mipi_dsi.c
++++ b/drivers/gpu/drm/renesas/rcar-du/rcar_mipi_dsi.c
+@@ -9,2 +9,3 @@
+ #include <linux/delay.h>
++#include <linux/dma-mapping.h>
+ #include <linux/io.h>
+@@ -75,2 +76,5 @@ struct rcar_mipi_dsi {
+ 	unsigned int lanes;
++
++	void *cmd_axi_cpu;
++	dma_addr_t cmd_axi_dma;
+ };
+@@ -944,2 +948,3 @@ static ssize_t rcar_mipi_dsi_host_tx_transfer(struct mipi_dsi_host *host,
+ 	const bool is_tx_long = mipi_dsi_packet_format_is_long(msg->type);
++	const bool is_tx_axi = !is_rx_xfer && is_tx_long && (msg->tx_len > 16);
+ 	struct rcar_mipi_dsi *dsi = host_to_rcar_mipi_dsi(host);
+@@ -954,5 +959,10 @@ static ssize_t rcar_mipi_dsi_host_tx_transfer(struct mipi_dsi_host *host,
+ 
+-	/* Configure LP or HS command transfer. */
+-	rcar_mipi_dsi_write(dsi, TXCMSETR, (msg->flags & MIPI_DSI_MSG_USE_LPM) ?
+-					   TXCMSETR_SPDTYP : 0);
++	/* Configure LP or HS and register or AXI command transfer. */
++	rcar_mipi_dsi_write(dsi, TXCMSETR, ((msg->flags & MIPI_DSI_MSG_USE_LPM) ?
++					    TXCMSETR_SPDTYP : 0) |
++					   (is_tx_axi ? TXCMSETR_LPPDACC : 0));
++
++	/* Configure DMA source address for AXI command transfer. */
++	if (is_tx_axi)
++		rcar_mipi_dsi_write(dsi, TXCMADDRSET0R, dsi->cmd_axi_dma);
+ 
+@@ -978,3 +988,6 @@ static ssize_t rcar_mipi_dsi_host_tx_transfer(struct mipi_dsi_host *host,
+ 
+-	if (is_tx_long) {
++	if (is_tx_axi) {
++		memcpy(dsi->cmd_axi_cpu, packet.payload,
++		       min(msg->tx_len, 1024));
++	} else if (is_tx_long) {
+ 		memcpy(payload, packet.payload,
+@@ -1129,6 +1142,12 @@ static ssize_t rcar_mipi_dsi_host_transfer(struct mipi_dsi_host *host,
+ 
+-	if (msg->tx_len > 16 || msg->rx_len > 16) {
+-		/* ToDo: Implement Memory on AXI bus command mode. */
++	if (msg->tx_len > 1024 || msg->rx_len > 16) {
++		/* ToDo: Implement Memory on AXI bus RX command mode. */
+ 		dev_warn(dsi->dev,
+-			 "Register-based command mode supports only up to 16 Bytes long payload\n");
++			 "Command mode supports only up to 1024B long TX and 16B long RX payload\n");
++		return -EOPNOTSUPP;
++	}
++
++	if ((msg->flags & MIPI_DSI_MSG_USE_LPM) && msg->tx_len > 128) {
++		dev_warn(dsi->dev,
++			 "Command mode in LP supports only up to 128B long TX payload\n");
+ 		return -EOPNOTSUPP;
+@@ -1262,2 +1281,13 @@ static int rcar_mipi_dsi_probe(struct platform_device *pdev)
+ 
++	ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
++	if (ret)
++		return dev_err_probe(&pdev->dev, ret, "No suitable DMA available\n");
++
++	dsi->cmd_axi_cpu = dma_alloc_coherent(&pdev->dev, SZ_4K, &dsi->cmd_axi_dma,
++					      GFP_KERNEL);
++	if (!dsi->cmd_axi_cpu) {
++		return dev_err_probe(&pdev->dev, -ENOMEM,
++				     "Failed to allocate DSI AXI Access command buffer\n");
++	}
++
+ 	/* Initialize the DSI host. */
+@@ -1266,4 +1296,6 @@ static int rcar_mipi_dsi_probe(struct platform_device *pdev)
+ 	ret = mipi_dsi_host_register(&dsi->host);
+-	if (ret < 0)
++	if (ret < 0) {
++		dma_free_coherent(&pdev->dev, SZ_4K, dsi->cmd_axi_cpu, dsi->cmd_axi_dma);
+ 		return ret;
++	}
+ 
+@@ -1277,2 +1309,4 @@ static void rcar_mipi_dsi_remove(struct platform_device *pdev)
+ 	mipi_dsi_host_unregister(&dsi->host);
++
++	dma_free_coherent(&pdev->dev, SZ_4K, dsi->cmd_axi_cpu, dsi->cmd_axi_dma);
+ }
+-- 
+2.53.0
