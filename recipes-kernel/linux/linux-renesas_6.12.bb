@@ -61,6 +61,7 @@ SRC_URI:append:sparrow-hawk = " \
     file://0012-drm-panel-ilitek-ili9882t-Make-enable-GPIO-optional.patch \
     file://0013-drm-panel-ilitek-ili9882t-Set-prepare_prev_first.patch \
     file://0014-drm-panel-ilitek-ili9882t-Add-support-for-Ilitek-IL79600A-based-panels.patch \
+    file://0015-input-touch-Add-a-driver-for-the-Ilitek-V3-touch-controllers.patch \
 "
 S = "${WORKDIR}/git"
 
