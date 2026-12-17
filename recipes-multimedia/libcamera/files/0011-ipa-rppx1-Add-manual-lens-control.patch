@@ -1,0 +1,407 @@
+From fab19c751514e76d027b7979be4fbbdd3e89b99d Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Thu, 17 Dec 2026 13:54:39 +0900
+Subject: [PATCH] ipa: rppx1: Add manual lens control
+
+Add support for manual focus on camera sensors that have a focus lens,
+following the approach used by the IPU3 pipeline handler: the pipeline
+handler passes the lens controls to the IPA at init() time, so that the
+lens controls are available before the camera is configured, and the IPA
+returns the lens driver position along with the sensor controls
+in the setSensorControls() event.
+
+Add a Lens algorithm that exposes the LensPosition control (in dioptres)
+and the AfMode control, limited to AfModeManual, only when the sensor has
+a focus lens. The lens position is converted to the lens driver position
+with a piecewise linear map from the tuning data.
+
+The pipeline handler applies the lens position with
+CameraLens::setFocusPosition().
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ include/libcamera/ipa/rppx1.mojom             |   6 +-
+ src/ipa/rppx1/algorithms/lens.cpp             | 133 ++++++++++++++++++
+ src/ipa/rppx1/algorithms/lens.h               |  42 ++++++
+ src/ipa/rppx1/algorithms/meson.build          |   1 +
+ src/ipa/rppx1/ipa_context.h                   |  14 ++
+ src/ipa/rppx1/rppx1.cpp                       |   9 +-
+ .../pipeline/rcar-gen4/rcar-gen4.cpp          |  23 ++-
+ 7 files changed, 222 insertions(+), 6 deletions(-)
+ create mode 100644 src/ipa/rppx1/algorithms/lens.cpp
+ create mode 100644 src/ipa/rppx1/algorithms/lens.h
+
+diff --git a/include/libcamera/ipa/rppx1.mojom b/include/libcamera/ipa/rppx1.mojom
+index 6d280b9e..caa94b68 100644
+--- a/include/libcamera/ipa/rppx1.mojom
++++ b/include/libcamera/ipa/rppx1.mojom
+@@ -16,7 +16,8 @@ struct IPAConfigInfo {
+ interface IPARppX1Interface {
+ 	init(libcamera.IPASettings settings,
+ 	     libcamera.IPACameraSensorInfo sensorInfo,
+-	     libcamera.ControlInfoMap sensorControls)
++	     libcamera.ControlInfoMap sensorControls,
++	     libcamera.ControlInfoMap lensControls)
+ 		=> (int32 ret, libcamera.ControlInfoMap ipaControls);
+ 	start() => (int32 ret);
+ 	stop();
+@@ -35,6 +36,7 @@ interface IPARppX1Interface {
+ 
+ interface IPARppX1EventInterface {
+ 	paramsComputed(uint32 frame, uint32 bytesused);
+-	setSensorControls(uint32 frame, libcamera.ControlList sensorControls);
++	setSensorControls(uint32 frame, libcamera.ControlList sensorControls,
++			  libcamera.ControlList lensControls);
+ 	metadataReady(uint32 frame, libcamera.ControlList metadata);
+ };
+diff --git a/src/ipa/rppx1/algorithms/lens.cpp b/src/ipa/rppx1/algorithms/lens.cpp
+new file mode 100644
+index 00000000..67ee3815
+--- /dev/null
++++ b/src/ipa/rppx1/algorithms/lens.cpp
+@@ -0,0 +1,133 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * RPP-X1 manual lens control algorithm
++ */
++
++#include "lens.h"
++
++#include <algorithm>
++#include <cmath>
++
++#include <linux/v4l2-controls.h>
++
++#include <libcamera/base/log.h>
++
++#include <libcamera/control_ids.h>
++#include <libcamera/controls.h>
++
++namespace libcamera {
++
++LOG_DEFINE_CATEGORY(RppX1Lens)
++
++namespace ipa::rppx1::algorithms {
++
++/**
++ * \class Lens
++ * \brief Manual focus control for sensors with a voice coil motor
++ *
++ * The algorithm exposes the LensPosition control (in dioptres) and the
++ * AfMode control, which only supports AfModeManual. The lens position is
++ * converted to a lens driver position with a piecewise linear map from the
++ * tuning data:
++ *
++ * \code{.unparsed}
++ * - Lens:
++ *     map: [ 0.0, 445, 15.0, 925 ]
++ *     default: 1.0
++ * \endcode
++ *
++ * The controls are only exposed when the camera sensor has a focus lens.
++ */
++
++int Lens::init(IPAContext &context, const ValueNode &tuningData)
++{
++	auto map = tuningData["map"].get<Pwl>();
++	if (!map || map->size() < 2) {
++		LOG(RppX1Lens, Error)
++			<< "Invalid or missing 'map' in the tuning data";
++		return -EINVAL;
++	}
++
++	map_ = std::move(*map);
++
++	Pwl::Interval domain = map_.domain();
++	default_ = domain.clamp(tuningData["default"].get<double>(1.0));
++
++	/* Only expose the controls if the sensor has a focus lens. */
++	auto it = context.lensControls.find(V4L2_CID_FOCUS_ABSOLUTE);
++	if (it == context.lensControls.end())
++		return 0;
++
++	focusMin_ = it->second.min().get<int32_t>();
++	focusMax_ = it->second.max().get<int32_t>();
++
++	context.ctrlMap[&controls::LensPosition] =
++		ControlInfo(static_cast<float>(domain.start),
++			    static_cast<float>(domain.end),
++			    static_cast<float>(default_));
++
++	static const ControlValue afModes[] = {
++		ControlValue(static_cast<int32_t>(controls::AfModeManual)),
++	};
++	context.ctrlMap[&controls::AfMode] = ControlInfo(afModes, afModes[0]);
++
++	return 0;
++}
++
++int Lens::configure(IPAContext &context,
++		    [[maybe_unused]] const IPACameraSensorInfo &configInfo)
++{
++	/* The session configuration is cleared before each configure(). */
++	context.configuration.lens.enabled =
++		context.lensControls.find(V4L2_CID_FOCUS_ABSOLUTE) !=
++		context.lensControls.end();
++	context.activeState.lens.position = default_;
++
++	return 0;
++}
++
++void Lens::queueRequest(IPAContext &context, [[maybe_unused]] const uint32_t frame,
++			IPAFrameContext &frameContext, const ControlList &controls)
++{
++	if (!context.configuration.lens.enabled)
++		return;
++
++	auto &state = context.activeState.lens;
++
++	const auto &afMode = controls.get(controls::AfMode);
++	if (afMode && *afMode != controls::AfModeManual)
++		LOG(RppX1Lens, Warning)
++			<< "Only AfModeManual is supported, ignoring AfMode "
++			<< *afMode;
++
++	const auto &position = controls.get(controls::LensPosition);
++	if (position) {
++		Pwl::Interval domain = map_.domain();
++		state.position = domain.clamp(*position);
++		LOG(RppX1Lens, Debug)
++			<< "Lens position set to " << state.position
++			<< " dioptres";
++	}
++
++	frameContext.lens.position = state.position;
++	frameContext.lens.focus =
++		std::clamp<int32_t>(std::lround(map_.eval(state.position)),
++				    focusMin_, focusMax_);
++}
++
++void Lens::process(IPAContext &context, [[maybe_unused]] const uint32_t frame,
++		   IPAFrameContext &frameContext,
++		   [[maybe_unused]] const RppX1Stats *stats,
++		   ControlList &metadata)
++{
++	if (!context.configuration.lens.enabled)
++		return;
++
++	metadata.set(controls::LensPosition, frameContext.lens.position);
++}
++
++REGISTER_IPA_ALGORITHM(Lens, "Lens")
++
++} /* namespace ipa::rppx1::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/rppx1/algorithms/lens.h b/src/ipa/rppx1/algorithms/lens.h
+new file mode 100644
+index 00000000..cf42a6ed
+--- /dev/null
++++ b/src/ipa/rppx1/algorithms/lens.h
+@@ -0,0 +1,42 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * RPP-X1 manual lens control algorithm
++ */
++
++#pragma once
++
++#include <stdint.h>
++
++#include <libipa/pwl.h>
++
++#include "algorithm.h"
++
++namespace libcamera {
++
++namespace ipa::rppx1::algorithms {
++
++class Lens : public Algorithm
++{
++public:
++	int init(IPAContext &context, const ValueNode &tuningData) override;
++	int configure(IPAContext &context,
++		      const IPACameraSensorInfo &configInfo) override;
++	void queueRequest(IPAContext &context, const uint32_t frame,
++			  IPAFrameContext &frameContext,
++			  const ControlList &controls) override;
++	void process(IPAContext &context, const uint32_t frame,
++		     IPAFrameContext &frameContext,
++		     const RppX1Stats *stats,
++		     ControlList &metadata) override;
++
++private:
++	/* Maps the lens position in dioptres to the lens driver position. */
++	Pwl map_;
++	double default_;
++	int32_t focusMin_;
++	int32_t focusMax_;
++};
++
++} /* namespace ipa::rppx1::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/rppx1/algorithms/meson.build b/src/ipa/rppx1/algorithms/meson.build
+index 5a1068cd..03aa2a58 100644
+--- a/src/ipa/rppx1/algorithms/meson.build
++++ b/src/ipa/rppx1/algorithms/meson.build
+@@ -7,6 +7,7 @@ rppx1_ipa_algorithms = files([
+     'ccm.cpp',
+     'gamma.cpp',
+     'gsl.cpp',
++    'lens.cpp',
+     'lsc.cpp',
+     'lux.cpp',
+ ])
+diff --git a/src/ipa/rppx1/ipa_context.h b/src/ipa/rppx1/ipa_context.h
+index 538c3081..afb7e231 100644
+--- a/src/ipa/rppx1/ipa_context.h
++++ b/src/ipa/rppx1/ipa_context.h
+@@ -38,6 +38,10 @@ struct IPASessionConfiguration {
+ 		struct rppx1_window measureWindow;
+ 		bool enabled;
+ 	} awb;
++
++	struct {
++		bool enabled;
++	} lens;
+ };
+ 
+ struct IPAActiveState {
+@@ -53,6 +57,10 @@ struct IPAActiveState {
+ 
+ 	ipa::lsc::ActiveState lsc;
+ 
++	struct {
++		double position;
++	} lens;
++
+ 	ipa::lux::ActiveState lux;
+ };
+ 
+@@ -75,6 +83,11 @@ struct IPAFrameContext : public FrameContext {
+ 
+ 	ipa::lsc::FrameContext lsc;
+ 
++	struct {
++		double position;
++		int32_t focus;
++	} lens;
++
+ 	ipa::lux::FrameContext lux;
+ };
+ 
+@@ -93,6 +106,7 @@ struct IPAContext {
+ 	ControlInfoMap::Map ctrlMap;
+ 
+ 	ControlInfoMap sensorControls;
++	ControlInfoMap lensControls;
+ 
+ 	/* Interface to the Camera Helper */
+ 	std::unique_ptr<CameraSensorHelper> camHelper;
+diff --git a/src/ipa/rppx1/rppx1.cpp b/src/ipa/rppx1/rppx1.cpp
+index 4a494a57..b01aca4e 100644
+--- a/src/ipa/rppx1/rppx1.cpp
++++ b/src/ipa/rppx1/rppx1.cpp
+@@ -56,6 +56,7 @@ public:
+ 	int init(const IPASettings &settings,
+ 		 const IPACameraSensorInfo &sensorInfo,
+ 		 const ControlInfoMap &sensorControls,
++		 const ControlInfoMap &lensControls,
+ 		 ControlInfoMap *ipaControls) override;
+ 	int start() override;
+ 	void stop() override;
+@@ -95,10 +96,12 @@ std::string IPARppX1::logPrefix() const
+ int IPARppX1::init(const IPASettings &settings,
+ 		   const IPACameraSensorInfo &sensorInfo,
+ 		   const ControlInfoMap &sensorControls,
++		   const ControlInfoMap &lensControls,
+ 		   ControlInfoMap *ipaControls)
+ {
+ 	context_.sensorInfo = sensorInfo;
+ 	context_.sensorControls = sensorControls;
++	context_.lensControls = lensControls;
+ 
+ 	context_.camHelper = CameraSensorHelperFactoryBase::create(settings.sensorModel);
+ 	if (!context_.camHelper) {
+@@ -268,7 +271,11 @@ void IPARppX1::setControls(unsigned int frame)
+ 	ControlList ctrls(context_.sensorControls);
+ 	agc::prepareControls(ctrls, context_.camHelper.get(), frameContext.agc);
+ 
+-	setSensorControls.emit(frame, ctrls);
++	ControlList lensCtrls(context_.lensControls);
++	if (context_.configuration.lens.enabled)
++		lensCtrls.set(V4L2_CID_FOCUS_ABSOLUTE, frameContext.lens.focus);
++
++	setSensorControls.emit(frame, ctrls, lensCtrls);
+ }
+ 
+ } /* namespace ipa::rppx1 */
+diff --git a/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp b/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp
+index c75e871f..5bd050c5 100644
+--- a/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp
++++ b/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp
+@@ -19,6 +19,7 @@
+ #include <utility>
+ #include <vector>
+ 
++#include <linux/v4l2-controls.h>
+ #include <linux/videodev2.h>
+ 
+ #include <libcamera/base/log.h>
+@@ -31,6 +32,7 @@
+ #include <libcamera/ipa/rppx1_ipa_proxy.h>
+ 
+ #include "libcamera/internal/camera.h"
++#include "libcamera/internal/camera_lens.h"
+ #include "libcamera/internal/camera_sensor.h"
+ #include "libcamera/internal/delayed_controls.h"
+ #include "libcamera/internal/device_enumerator.h"
+@@ -88,7 +90,8 @@ public:
+ 	/* Slots for processing IPA interactions. */
+ 	void paramsComputed(unsigned int frame, unsigned int bytesused);
+ 	void setSensorControls(unsigned int frame,
+-			       const ControlList &sensorControls);
++			       const ControlList &sensorControls,
++			       const ControlList &lensControls);
+ 	void metadataReady(unsigned int frame, const ControlList &metadata);
+ 
+ 	RCarVINDevice vin_;
+@@ -137,8 +140,11 @@ int RCar4CameraData::init(const MediaDevice *mdev, const std::string &pipeId)
+ 		vin_.sensor()->model(),
+ 	};
+ 
++	CameraLens *lens = vin_.sensor()->focusLens();
+ 	ret = ipa_->init(std::move(settings), sensorInfo,
+-			 vin_.sensor()->controls(), &controlInfo_);
++			 vin_.sensor()->controls(),
++			 lens ? lens->controls() : ControlInfoMap(),
++			 &controlInfo_);
+ 	if (ret < 0) {
+ 		LOG(RCar4, Error) << "IPA initialization failure";
+ 		return ret;
+@@ -442,9 +448,20 @@ void RCar4CameraData::paramsComputed(unsigned int frame, unsigned int bytesused)
+ }
+ 
+ void RCar4CameraData::setSensorControls([[maybe_unused]] unsigned int frame,
+-					const ControlList &sensorControls)
++					const ControlList &sensorControls,
++					const ControlList &lensControls)
+ {
+ 	delayedCtrls_->push(sensorControls);
++
++	CameraLens *focusLens = vin_.sensor()->focusLens();
++	if (!focusLens)
++		return;
++
++	if (!lensControls.contains(V4L2_CID_FOCUS_ABSOLUTE))
++		return;
++
++	const ControlValue &focusValue = lensControls.get(V4L2_CID_FOCUS_ABSOLUTE);
++	focusLens->setFocusPosition(focusValue.get<int32_t>());
+ }
+ 
+ void RCar4CameraData::metadataReady(unsigned int frame, const ControlList &metadata)
+-- 
+2.53.0
+
