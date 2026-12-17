@@ -1,0 +1,75 @@
+From db47497bc2b06b840c25a2d61451c0c3b367a6a4 Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Thu, 17 Dec 2026 12:12:59 +0900
+Subject: [PATCH 20/20] arm64: dts: renesas: sparrow-hawk: Add VCM to IMX708
+ camera overlays
+
+The Raspberry Pi Camera Module 3 (IMX708) carries a voice coil motor
+driver for the autofocus lens at I2C address 0x0c. The VCM is a
+DW9817, which is driven by the dw9807-vcm driver, and it shares the
+camera power supply with the sensor.
+
+Describe it in the J1 and J2 overlays and link it to the sensor with
+lens-focus so that it is exposed as the sensor's ancillary lens entity.
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ .../renesas/r8a779g3-sparrow-hawk-camera-j1-imx708.dtso   | 8 ++++++++
+ .../renesas/r8a779g3-sparrow-hawk-camera-j2-imx708.dtso   | 8 ++++++++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j1-imx708.dtso b/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j1-imx708.dtso
+index 1da9fc6..84562b5 100644
+--- a/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j1-imx708.dtso
++++ b/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j1-imx708.dtso
+@@ -44,6 +44,8 @@
+ 
+ 		vana1-supply = <&reg_cam_j1>;
+ 
++		lens-focus = <&lens_j1>;
++
+ 		orientation = <2>;
+ 		rotation = <0>;
+ 
+@@ -56,6 +58,12 @@
+ 			};
+ 		};
+ 	};
++
++	lens_j1: lens@c {
++		compatible = "dongwoon,dw9807-vcm";
++		reg = <0x0c>;
++		vdd-supply = <&reg_cam_j1>;
++	};
+ };
+ 
+ /* Page 29 / CSI_IF_CN */
+diff --git a/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j2-imx708.dtso b/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j2-imx708.dtso
+index 9198353..e271b82 100644
+--- a/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j2-imx708.dtso
++++ b/arch/arm64/boot/dts/renesas/r8a779g3-sparrow-hawk-camera-j2-imx708.dtso
+@@ -44,6 +44,8 @@
+ 
+ 		vana1-supply = <&reg_cam_j2>;
+ 
++		lens-focus = <&lens_j2>;
++
+ 		orientation = <2>;
+ 		rotation = <0>;
+ 
+@@ -56,6 +58,12 @@
+ 			};
+ 		};
+ 	};
++
++	lens_j2: lens@c {
++		compatible = "dongwoon,dw9807-vcm";
++		reg = <0x0c>;
++		vdd-supply = <&reg_cam_j2>;
++	};
+ };
+ 
+ /* Page 29 / CSI_IF_CN */
+-- 
+2.53.0
+
