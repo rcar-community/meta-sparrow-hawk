@@ -1,0 +1,33 @@
+From 74b786f7c7934f5ec09b56fa810a550138bf7cda Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Thu, 17 Dec 2026 13:54:39 +0900
+Subject: [PATCH] ipa: rppx1: tuning: imx708: Add lens position map
+
+Enable the Lens algorithm for the IMX708 and map the lens position in
+dioptres to the VCM position, using the same map as the Raspberry Pi
+tuning file for the standard Camera Module 3 (0.0 dioptres to 445 and
+15.0 dioptres to 925).
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ src/ipa/rppx1/data/imx708.yaml | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/ipa/rppx1/data/imx708.yaml b/src/ipa/rppx1/data/imx708.yaml
+index 77165d37..35672563 100644
+--- a/src/ipa/rppx1/data/imx708.yaml
++++ b/src/ipa/rppx1/data/imx708.yaml
+@@ -123,6 +123,10 @@ algorithms:
+                  0.01297, -0.63111, 1.61814
+                ]
+   - Gamma:
++  - Lens:
++      # Lens position in dioptres to VCM position (standard Camera Module 3).
++      map: [ 0.0, 445, 15.0, 925 ]
++      default: 1.0
+   - LensShadingCorrection:
+       x-size:
+         - 0.0625
+-- 
+2.53.0
+

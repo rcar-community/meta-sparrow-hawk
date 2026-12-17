@@ -27,6 +27,7 @@ SRC_URI:append = " \
     file://0009-ipa-rppx1-tuning-Follow-upstream-algorithm-and-mode-.patch \
     file://0010-libcamera-pipeline-rcar-gen4-Apply-controls-passed-t.patch \
     file://0011-ipa-rppx1-Add-manual-lens-control.patch \
+    file://0012-ipa-rppx1-tuning-imx708-Add-lens-position-map.patch \
 "
 SRCREV = "8b48f906ecdd66c3e00b24394856163a17320510"
 S = "${WORKDIR}/git"
