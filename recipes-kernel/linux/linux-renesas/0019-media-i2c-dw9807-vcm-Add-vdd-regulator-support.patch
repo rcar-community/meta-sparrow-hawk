@@ -1,0 +1,188 @@
+From 666cabff775afef4af8180101698154b2754d957 Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Thu, 17 Dec 2026 12:12:59 +0900
+Subject: [PATCH 19/20] media: i2c: dw9807-vcm: Add vdd regulator support
+
+The DW9817 voice coil driver on the Raspberry Pi Camera Module 3 is
+powered from the same supply as the image sensor, which is switched off
+while the sensor is idle. The driver however assumed that the device is
+always powered: it accessed the registers when the subdev is opened and
+when the focus position is set, so the open fails and a lens controlled
+by libcamera is disabled whenever the camera is not streaming.
+
+Get an optional vdd supply and enable it on runtime resume and disable
+it on runtime suspend. The device now starts in the suspended state and
+the supply is only held while the subdev is open. A focus position set
+while the device is powered down is stored and programmed on resume,
+and the system sleep callbacks are switched to the runtime PM ones to
+keep the supply enable count balanced.
+
+Document the new vdd-supply property in the binding.
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ .../media/i2c/dongwoon,dw9807-vcm.yaml        |  5 ++
+ drivers/media/i2c/dw9807-vcm.c                | 58 +++++++++++++++----
+ 2 files changed, 53 insertions(+), 10 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9807-vcm.yaml b/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9807-vcm.yaml
+index aae246c..60cc4d9 100644
+--- a/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9807-vcm.yaml
++++ b/Documentation/devicetree/bindings/media/i2c/dongwoon,dw9807-vcm.yaml
+@@ -21,6 +21,11 @@ properties:
+   reg:
+     maxItems: 1
+ 
++  vdd-supply:
++    description:
++      Power supply of the voice coil driver. When it is shared with the
++      camera sensor, the device is powered only while it is in use.
++
+ required:
+   - compatible
+   - reg
+diff --git a/drivers/media/i2c/dw9807-vcm.c b/drivers/media/i2c/dw9807-vcm.c
+index 4148009..c4b0e37 100644
+--- a/drivers/media/i2c/dw9807-vcm.c
++++ b/drivers/media/i2c/dw9807-vcm.c
+@@ -7,6 +7,7 @@
+ #include <linux/iopoll.h>
+ #include <linux/module.h>
+ #include <linux/pm_runtime.h>
++#include <linux/regulator/consumer.h>
+ #include <media/v4l2-ctrls.h>
+ #include <media/v4l2-device.h>
+ 
+@@ -41,6 +42,7 @@
+ struct dw9807_device {
+ 	struct v4l2_ctrl_handler ctrls_vcm;
+ 	struct v4l2_subdev sd;
++	struct regulator *vdd;
+ 	u16 current_val;
+ };
+ 
+@@ -117,8 +119,21 @@ static int dw9807_set_ctrl(struct v4l2_ctrl *ctrl)
+ 	if (ctrl->id == V4L2_CID_FOCUS_ABSOLUTE) {
+ 		struct i2c_client *client = v4l2_get_subdevdata(&dev_vcm->sd);
+ 
++		int ret;
++
+ 		dev_vcm->current_val = ctrl->val;
+-		return dw9807_set_dac(client, ctrl->val);
++
++		/*
++		 * The position is programmed on resume if the device is
++		 * powered down.
++		 */
++		if (!pm_runtime_get_if_in_use(&client->dev))
++			return 0;
++
++		ret = dw9807_set_dac(client, ctrl->val);
++		pm_runtime_put(&client->dev);
++
++		return ret;
+ 	}
+ 
+ 	return -EINVAL;
+@@ -185,6 +200,11 @@ static int dw9807_probe(struct i2c_client *client)
+ 	if (dw9807_dev == NULL)
+ 		return -ENOMEM;
+ 
++	dw9807_dev->vdd = devm_regulator_get(&client->dev, "vdd");
++	if (IS_ERR(dw9807_dev->vdd))
++		return dev_err_probe(&client->dev, PTR_ERR(dw9807_dev->vdd),
++				     "Failed to get vdd regulator\n");
++
+ 	v4l2_i2c_subdev_init(&dw9807_dev->sd, client, &dw9807_ops);
+ 	dw9807_dev->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
+ 	dw9807_dev->sd.internal_ops = &dw9807_int_ops;
+@@ -199,16 +219,18 @@ static int dw9807_probe(struct i2c_client *client)
+ 
+ 	dw9807_dev->sd.entity.function = MEDIA_ENT_F_LENS;
+ 
++	/* The device is powered down until the first user opens it. */
++	pm_runtime_set_suspended(&client->dev);
++	pm_runtime_enable(&client->dev);
++
+ 	rval = v4l2_async_register_subdev(&dw9807_dev->sd);
+ 	if (rval < 0)
+-		goto err_cleanup;
+-
+-	pm_runtime_set_active(&client->dev);
+-	pm_runtime_enable(&client->dev);
+-	pm_runtime_idle(&client->dev);
++		goto err_pm_disable;
+ 
+ 	return 0;
+ 
++err_pm_disable:
++	pm_runtime_disable(&client->dev);
+ err_cleanup:
+ 	v4l2_ctrl_handler_free(&dw9807_dev->ctrls_vcm);
+ 	media_entity_cleanup(&dw9807_dev->sd.entity);
+@@ -216,12 +238,17 @@ err_cleanup:
+ 	return rval;
+ }
+ 
++static int dw9807_vcm_suspend(struct device *dev);
++
+ static void dw9807_remove(struct i2c_client *client)
+ {
+ 	struct v4l2_subdev *sd = i2c_get_clientdata(client);
+ 	struct dw9807_device *dw9807_dev = sd_to_dw9807_vcm(sd);
+ 
+ 	pm_runtime_disable(&client->dev);
++	if (!pm_runtime_status_suspended(&client->dev))
++		dw9807_vcm_suspend(&client->dev);
++	pm_runtime_set_suspended(&client->dev);
+ 
+ 	dw9807_subdev_cleanup(dw9807_dev);
+ }
+@@ -249,10 +276,11 @@ static int __maybe_unused dw9807_vcm_suspend(struct device *dev)
+ 
+ 	/* Power down */
+ 	ret = i2c_master_send(client, tx_data, sizeof(tx_data));
+-	if (ret < 0) {
++	if (ret < 0)
+ 		dev_err(&client->dev, "I2C write CTL fail ret = %d\n", ret);
+-		return ret;
+-	}
++
++	/* Always release the supply to keep the enable count balanced. */
++	regulator_disable(dw9807_dev->vdd);
+ 
+ 	return 0;
+ }
+@@ -271,10 +299,20 @@ static int  __maybe_unused dw9807_vcm_resume(struct device *dev)
+ 	const char tx_data[2] = { DW9807_CTL_ADDR, 0x00 };
+ 	int ret, val;
+ 
++	ret = regulator_enable(dw9807_dev->vdd);
++	if (ret) {
++		dev_err(dev, "Failed to enable vdd: %d\n", ret);
++		return ret;
++	}
++
++	/* Let the supply settle before accessing the device. */
++	usleep_range(DW9807_CTRL_DELAY_US, DW9807_CTRL_DELAY_US + 100);
++
+ 	/* Power on */
+ 	ret = i2c_master_send(client, tx_data, sizeof(tx_data));
+ 	if (ret < 0) {
+ 		dev_err(&client->dev, "I2C write CTL fail ret = %d\n", ret);
++		regulator_disable(dw9807_dev->vdd);
+ 		return ret;
+ 	}
+ 
+@@ -300,7 +338,7 @@ static const struct of_device_id dw9807_of_table[] = {
+ MODULE_DEVICE_TABLE(of, dw9807_of_table);
+ 
+ static const struct dev_pm_ops dw9807_pm_ops = {
+-	SET_SYSTEM_SLEEP_PM_OPS(dw9807_vcm_suspend, dw9807_vcm_resume)
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(dw9807_vcm_suspend, dw9807_vcm_resume, NULL)
+ };
+ 
+-- 
+2.53.0
+

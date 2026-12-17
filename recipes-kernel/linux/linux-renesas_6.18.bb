@@ -65,6 +65,7 @@ SRC_URI:append:sparrow-hawk = " \
     file://0016-arm64-dts-renesas-sparrow-hawk-Add-overlay-for-RPi-Touch-Display-2-10in.patch \
     file://0017-drm-rcar-du-dsi-Implement-DSI-command-TX-using-AXI-memory-access.patch \
     file://0018-regulator-rpi-panel-v2-Cache-the-MCU-registers.patch \
+    file://0019-media-i2c-dw9807-vcm-Add-vdd-regulator-support.patch \
 "
 
 KERNEL_DEVICETREE:append:sparrow-hawk = " \
