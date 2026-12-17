@@ -1,0 +1,216 @@
+From d28b9d1a6e041c319d16717d82eb283846ba095a Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Thu, 17 Dec 2026 11:32:38 +0900
+Subject: [PATCH] ipa: rppx1: tuning: Follow upstream algorithm and mode
+ renames
+
+Update the imx708 and imx219 tuning files to the names used by the
+upstream rppx1 IPA and libipa:
+
+- GammaOutCorrection algorithm is now called Gamma, without which the
+  IPA fails to initialise
+- AeMeteringMode keys lose the Metering prefix, otherwise they are
+  skipped and the metering mode falls back to matrix
+- AGC exposure and constraint modes lose the Exposure and Constraint
+  prefixes
+- AWB modes lose the Awb prefix
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ src/ipa/rppx1/data/imx219.yaml | 30 +++++++++++++++---------------
+ src/ipa/rppx1/data/imx708.yaml | 30 +++++++++++++++---------------
+ 2 files changed, 30 insertions(+), 30 deletions(-)
+
+diff --git a/src/ipa/rppx1/data/imx219.yaml b/src/ipa/rppx1/data/imx219.yaml
+index d7c1ddfe..17cbbf07 100644
+--- a/src/ipa/rppx1/data/imx219.yaml
++++ b/src/ipa/rppx1/data/imx219.yaml
+@@ -5,21 +5,21 @@ version: 1
+ algorithms:
+   - Agc:
+       AeMeteringMode:
+-        MeteringCentreWeighted: [
++        CentreWeighted: [
+           0,     0,   0,     0, 0,
+           0, 0.375, 0.5, 0.375, 0,
+           0, 0.500,   1, 0.500, 0,
+           0, 0.375, 0.5, 0.375, 0,
+           0,     0,   0,     0, 0,
+         ]
+-        MeteringSpot: [
++        Spot: [
+           0,     0,     0,     0, 0,
+           0, 0.125, 0.250, 0.125, 0,
+           0, 0.250, 1.000, 0.250, 0,
+           0, 0.125, 0.250, 0.125, 0,
+           0,     0,     0,     0, 0,
+         ]
+-        MeteringMatrix: [
++        Matrix: [
+           1, 1, 1, 1, 1,
+           1, 1, 1, 1, 1,
+           1, 1, 1, 1, 1,
+@@ -27,19 +27,19 @@ algorithms:
+           1, 1, 1, 1, 1,
+         ]
+       AeExposureMode:
+-        ExposureNormal:
++        Normal:
+           exposureTime: [ 100, 10000, 30000, 60000, 120000 ]
+           gain: [ 2.0, 4.0, 6.0, 6.0, 6.0 ]
+-        ExposureShort:
++        Short:
+           exposureTime: [ 100, 5000, 10000, 20000, 120000 ]
+           gain: [ 2.0, 4.0, 6.0, 6.0, 6.0 ]
+       AeConstraintMode:
+-        ConstraintNormal:
++        Normal:
+           lower:
+             qLo: 0.98
+             qHi: 1.0
+             yTarget: 0.5
+-        ConstraintHighlight:
++        Highlight:
+           lower:
+             qLo: 0.98
+             qHi: 1.0
+@@ -51,25 +51,25 @@ algorithms:
+   - Awb:
+       algorithm: "bayes"
+       AwbMode:
+-        AwbAuto:
++        Auto:
+           lo: 2500
+           hi: 8000
+-        AwbIncandescent:
++        Incandescent:
+           lo: 2500
+           hi: 3000
+-        AwbTungsten:
++        Tungsten:
+           lo: 3000
+           hi: 3500
+-        AwbFluorescent:
++        Fluorescent:
+           lo: 4000
+           hi: 4700
+-        AwbIndoor:
++        Indoor:
+           lo: 3000
+           hi: 5000
+-        AwbDaylight:
++        Daylight:
+           lo: 5500
+           hi: 6500
+-        AwbCloudy:
++        Cloudy:
+           lo: 6500
+           hi: 8000
+       priors:
+@@ -110,7 +110,7 @@ algorithms:
+                  -0.59045, 2.45521, -0.86475,
+                  -0.19788, -0.58547, 1.78335,
+                ]
+-  - GammaOutCorrection:
++  - Gamma:
+   - LensShadingCorrection:
+       x-size:
+         - 0.0625
+diff --git a/src/ipa/rppx1/data/imx708.yaml b/src/ipa/rppx1/data/imx708.yaml
+index 568cc50e..77165d37 100644
+--- a/src/ipa/rppx1/data/imx708.yaml
++++ b/src/ipa/rppx1/data/imx708.yaml
+@@ -5,21 +5,21 @@ version: 1
+ algorithms:
+   - Agc:
+       AeMeteringMode:
+-        MeteringCentreWeighted: [
++        CentreWeighted: [
+           0,     0,   0,     0, 0,
+           0, 0.375, 0.5, 0.375, 0,
+           0, 0.500,   1, 0.500, 0,
+           0, 0.375, 0.5, 0.375, 0,
+           0,     0,   0,     0, 0,
+         ]
+-        MeteringSpot: [
++        Spot: [
+           0,     0,     0,     0, 0,
+           0, 0.125, 0.250, 0.125, 0,
+           0, 0.250, 1.000, 0.250, 0,
+           0, 0.125, 0.250, 0.125, 0,
+           0,     0,     0,     0, 0,
+         ]
+-        MeteringMatrix: [
++        Matrix: [
+           1, 1, 1, 1, 1,
+           1, 1, 1, 1, 1,
+           1, 1, 1, 1, 1,
+@@ -27,19 +27,19 @@ algorithms:
+           1, 1, 1, 1, 1,
+         ]
+       AeExposureMode:
+-        ExposureNormal:
++        Normal:
+           exposureTime: [ 100, 10000, 30000, 60000, 120000 ]
+           gain: [ 1.0, 2.0, 4.0, 6.0, 6.0 ]
+-        ExposureShort:
++        Short:
+           exposureTime: [ 100, 5000, 10000, 20000, 120000 ]
+           gain: [ 1.0, 2.0, 4.0, 6.0, 6.0 ]
+       AeConstraintMode:
+-        ConstraintNormal:
++        Normal:
+           lower:
+             qLo: 0.98
+             qHi: 1.0
+             yTarget: [0, 0.2, 1000, 0.2]
+-        ConstraintHighlight:
++        Highlight:
+           lower:
+             qLo: 0.98
+             qHi: 1.0
+@@ -51,25 +51,25 @@ algorithms:
+   - Awb:
+       algorithm: "bayes"
+       AwbMode:
+-        AwbAuto:
++        Auto:
+           lo: 2500
+           hi: 8000
+-        AwbIncandescent:
++        Incandescent:
+           lo: 2500
+           hi: 3000
+-        AwbTungsten:
++        Tungsten:
+           lo: 3000
+           hi: 3500
+-        AwbFluorescent:
++        Fluorescent:
+           lo: 4000
+           hi: 4700
+-        AwbIndoor:
++        Indoor:
+           lo: 3000
+           hi: 5000
+-        AwbDaylight:
++        Daylight:
+           lo: 5500
+           hi: 6500
+-        AwbCloudy:
++        Cloudy:
+           lo: 6500
+           hi: 8000
+       priors:
+@@ -122,7 +122,7 @@ algorithms:
+                  -0.17646, 1.71734, -0.54087,
+                  0.01297, -0.63111, 1.61814
+                ]
+-  - GammaOutCorrection:
++  - Gamma:
+   - LensShadingCorrection:
+       x-size:
+         - 0.0625
+-- 
+2.53.0
+
