@@ -1,0 +1,82 @@
+From c8852b2086c65926b506d47acde786f823c7e0ac Mon Sep 17 00:00:00 2001
+From: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+Date: Thu, 17 Dec 2026 10:49:22 +0900
+Subject: [PATCH] libcamera: pipeline: rcar-gen4: Apply controls passed to
+ start()
+
+Camera::start() accepts an optional list of controls that is expected to
+be applied to the first frames. The R-Car Gen4 pipeline handler ignores
+it, so controls such as FrameDurationLimits that applications (notably
+the GStreamer libcamerasrc, which derives it from the caps framerate)
+pass at start time are silently dropped and the sensor runs with the
+default frame duration.
+
+Store the controls in the camera data and merge them into the first
+queued request, with the values set in the request taking precedence.
+
+Signed-off-by: Yuya Hamamachi <yuya.hamamachi.sx@renesas.com>
+---
+ .../pipeline/rcar-gen4/rcar-gen4.cpp          | 27 ++++++++++++++++---
+ 1 file changed, 23 insertions(+), 4 deletions(-)
+
+diff --git a/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp b/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp
+index 0af5b16a..c75e871f 100644
+--- a/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp
++++ b/src/libcamera/pipeline/rcar-gen4/rcar-gen4.cpp
+@@ -98,6 +98,9 @@ public:
+ 	RCar4Frames frames_;
+ 	std::unique_ptr<DelayedControls> delayedCtrls_;
+ 
++	/* Controls passed to Camera::start(), applied with the first request. */
++	std::optional<ControlList> startControls_;
++
+ 	std::map<unsigned int, std::vector<Size>> rawFormats_;
+ 	std::map<PixelFormat, std::vector<Size>> outputFormats_;
+ };
+@@ -767,15 +770,21 @@ int PipelineHandlerRCar4::exportFrameBuffers(Camera *camera, Stream *stream,
+ 	return -EINVAL;
+ }
+ 
+-int PipelineHandlerRCar4::start(Camera *camera,
+-				[[maybe_unused]] const ControlList *controls)
++int PipelineHandlerRCar4::start(Camera *camera, const ControlList *controls)
+ {
+ 	utils::scope_exit stopGuard([&] { stop(camera); });
+ 	RCar4CameraData *data = cameraData(camera);
+ 
+ 	data->delayedCtrls_->reset();
+ 
+-	/* \todo Handle `controls`. */
++	/*
++	 * The IPA has no start-time control interface. Keep the controls and
++	 * merge them into the first queued request, so that e.g.
++	 * FrameDurationLimits requested at start time are honoured.
++	 */
++	data->startControls_.reset();
++	if (controls && !controls->empty())
++		data->startControls_ = *controls;
+ 
+ 	int ret = data->frames_.start(&data->isp_, data->ipa_.get(), kMaxRequests);
+ 	if (ret)
+@@ -823,7 +832,17 @@ int PipelineHandlerRCar4::queueRequestDevice(Camera *camera, Request *request)
+ 		return ret;
+ 	}
+ 
+-	data->ipa_->queueRequest(info->frame, request->controls());
++	if (data->startControls_) {
++		/* Values set in the request take precedence. */
++		ControlList controls = request->controls();
++		controls.merge(*data->startControls_,
++			       ControlList::MergePolicy::KeepExisting);
++		data->startControls_.reset();
++
++		data->ipa_->queueRequest(info->frame, controls);
++	} else {
++		data->ipa_->queueRequest(info->frame, request->controls());
++	}
+ 
+ 	return 0;
+ }
+-- 
+2.53.0
+

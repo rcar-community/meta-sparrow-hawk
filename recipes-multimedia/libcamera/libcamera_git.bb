@@ -25,6 +25,7 @@ SRC_URI:append = " \
     file://0007-ipa-rppx1-imx219-Add-basic-AGC-AWB-CCM-tuning.patch \
     file://0008-ipa-rppx1-imx219-Add-LSC-tuning.patch \
     file://0009-ipa-rppx1-tuning-Follow-upstream-algorithm-and-mode-.patch \
+    file://0010-libcamera-pipeline-rcar-gen4-Apply-controls-passed-t.patch \
 "
 SRCREV = "8b48f906ecdd66c3e00b24394856163a17320510"
 S = "${WORKDIR}/git"
